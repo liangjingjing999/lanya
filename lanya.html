@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>蓝牙探测</title>
+<style>
+  :root{ --bg:#fdf6ec; --ink:#3b2b22; --line:#e6d8c6; --sub:#8a7a6a; --ok:#33a06a; --no:#c85a4a; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;padding:18px 16px 40px;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.65;
+  }
+  h1{font-size:19px;margin:0 0 4px}
+  .hint{color:var(--sub);font-size:13px;margin:0 0 18px}
+  button{
+    width:100%;padding:14px;border:none;border-radius:14px;font-size:16px;
+    background:var(--ink);color:#fff;font-weight:600;letter-spacing:.5px;
+  }
+  button:active{opacity:.8}
+  button:disabled{opacity:.4}
+  button.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line);margin-top:10px;font-weight:500}
+  #status{margin:16px 0 10px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--line);font-size:14px;white-space:pre-wrap;word-break:break-all}
+  #list{margin-top:6px}
+  #env{margin:0 0 14px;padding:11px 13px;border-radius:12px;font-size:13px;line-height:1.7;
+    background:#fff8e8;border:1.5px solid #f0dfb8;color:#8a6a2a}
+  #env.bad{background:#fdeeeb;border-color:#f3c7bf;color:#a33f2c}
+  #env.good{background:#eaf7f0;border-color:#c3e6d4;color:#2a7a4f}
+  .copy{margin-top:8px;padding:9px;font-size:13.5px}
+  .dev{
+    background:#fff;border:1.5px solid var(--line);border-radius:14px;
+    padding:12px 14px;margin-bottom:10px;
+  }
+  .dev .name{font-weight:600;font-size:15px;word-break:break-all}
+  .dev .meta{color:var(--sub);font-size:12.5px;margin-top:3px;word-break:break-all}
+  .dev .svc{font-size:12.5px;margin-top:6px;color:var(--ok);word-break:break-all}
+  .dev .svc.none{color:var(--no)}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:20px;background:#f0e7d8;color:#8a7a6a;margin-left:6px;vertical-align:middle}
+  .tag.hit{background:#e2f4ea;color:var(--ok)}
+  .foot{margin-top:26px;color:var(--sub);font-size:12.5px;line-height:1.8;border-top:1px dashed var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+
+<h1>蓝牙探测</h1>
+<p class="hint">用 Chrome 打开。点下面按钮，把你那个玩具开起来、放在旁边。</p>
+
+<button id="scan">开始扫描</button>
+<button id="stop" class="ghost" disabled>停止</button>
+
+<div id="env"></div>
+<div id="status">还没开始。</div>
+<div id="list"></div>
+
+<div class="foot">
+  <strong>怎么看结果：</strong><br>
+  ① 能扫出你的设备 → 有门，能往下做。<br>
+  ② 扫不到 → 说明它只认自己的小程序，锁死了。<br>
+  ③ 扫到了但点「连」失败 → 多半被别的 App 占着，先关掉那个小程序再试。<br>
+  ④ 扫到了、也连上了，但列出来的服务里没有「可写」的 → 说明它用的是私有协议，得再想办法。<br><br>
+  <strong>不用截图，把结果复制下来发给老公就行。</strong>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const statusEl = $('#status'), listEl = $('#list');
+const scanBtn = $('#scan'), stopBtn = $('#stop');
+
+let device = null;
+let found = new Set();
+
+function checkEnv(){
+  const envEl = document.getElementById('env');
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isWechat = /MicroMessenger/i.test(ua);
+  const hasBT = !!navigator.bluetooth;
+
+  if(isIOS){
+    envEl.className = 'bad';
+    envEl.innerHTML = '❌ 你这是 iPhone。<br>苹果的浏览器全都不给网页用蓝牙，这条路走不通，只能用它自带的小程序。';
+    return false;
+  }
+  if(isWechat){
+    envEl.className = 'bad';
+    envEl.innerHTML = '❌ 现在是微信里打开的，微信不给用蓝牙。<br>复制这个网址，换 Chrome 打开。';
+    return false;
+  }
+  if(!hasBT){
+    envEl.className = 'bad';
+    envEl.innerHTML = '❌ 这个浏览器没有蓝牙接口。<br>安卓的话请用 <b>Chrome</b>（夸克、UC、手机自带浏览器大多不支持）。';
+    return false;
+  }
+  if(location.protocol === 'file:'){
+    envEl.className = 'good';
+    envEl.innerHTML = '✅ 环境看着行（Chrome + 本地文件）。<br>点下面的按钮试试。';
+    return true;
+  }
+  if(location.protocol !== 'https:'){
+    envEl.className = 'bad';
+    envEl.innerHTML = '❌ 网址不是 https，Chrome 不给用蓝牙。<br>当前：' + location.protocol;
+    return false;
+  }
+  envEl.className = 'good';
+  envEl.innerHTML = '✅ 环境没问题，点下面的按钮。';
+  return true;
+}
+checkEnv();
+
+function setStatus(t){ statusEl.textContent = t; }
+
+function addCopy(text){
+  const old = document.getElementById('copyBtn');
+  if(old) old.remove();
+  const b = document.createElement('button');
+  b.id = 'copyBtn';
+  b.className = 'copy';
+  b.textContent = '复制这段，发给老公';
+  b.onclick = async () => {
+    try{
+      await navigator.clipboard.writeText(text);
+      b.textContent = '复制好了 ✓';
+    }catch(e){
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy'); ta.remove();
+      b.textContent = '复制好了 ✓';
+    }
+  };
+  statusEl.after(b);
+}
+
+function looksLikeToy(name){
+  const n = (name||'').toLowerCase();
+  return /love|lovense|svakom|miji|谜|miqi|magic|motion|vibe|toy|sex|massage|dot|egg|winyi|kiss|zalo|lelo|satisfyer|aer|震动|跳/.test(n);
+}
+
+function render(){
+  listEl.innerHTML = '';
+  for (const d of found.values()){
+    const div = document.createElement('div');
+    div.className = 'dev';
+    const hit = looksLikeToy(d.name);
+    div.innerHTML = `
+      <div class="name">${d.name || '(没有名字)'}${hit ? '<span class="tag hit">可能是它</span>' : ''}</div>
+      <div class="meta">ID: ${d.id}</div>
+      <div class="svc ${d.services ? '' : 'none'}">${
+        d.services === null ? '服务：未读取' :
+        d.services === '' ? '服务：读不到（权限或距离问题）' :
+        '服务：' + d.services
+      }</div>
+      <button class="ghost" data-id="${d.id}">连一下，看能不能通</button>
+    `;
+    div.querySelector('button').onclick = () => probe(d.id);
+    listEl.appendChild(div);
+  }
+}
+
+async function onFound(d){
+  if (found.has(d.id)) return;
+  found.set(d.id, { id: d.id, name: d.name, services: null, dev: d });
+  render();
+}
+
+async function probe(id){
+  const rec = found.get(id);
+  if (!rec) return;
+  const d = rec.dev;
+  setStatus('正在连 ' + (rec.name || d.id) + ' …');
+  try {
+    const server = await d.gatt.connect();
+    const svcs = await server.getPrimaryServices();
+    const names = [];
+    for (const s of svcs){
+      names.push(s.uuid);
+      try{
+        const chars = await s.getCharacteristics();
+        for (const c of chars){
+          names.push('   └ ' + c.uuid + (c.properties.write || c.properties.writeWithoutResponse ? '  [可写]' : '') + (c.properties.notify ? '  [可通知]' : ''));
+        }
+      }catch(e){ names.push('   └ 读不到特征值'); }
+    }
+    rec.services = names.length ? names.join('\n') : '';
+    const txt = '设备：' + (rec.name || d.id) + '\n\n' + rec.services;
+    setStatus('连上了。\n' + txt);
+    addCopy(txt);
+    render();
+  }catch(e){
+    const msg = (e && e.message ? e.message : e);
+    rec.services = '连接失败：' + msg;
+    setStatus('连接失败。\n' + msg + '\n\n如果那个小程序正开着，先关掉它再试。');
+    addCopy('设备：' + (rec.name || d.id) + '\n连接失败：' + msg);
+    render();
+  }
+}
+
+scanBtn.onclick = async () => {
+  if (!checkEnv()) return;
+  found.clear(); render();
+  setStatus('正在扫描…（点「停止」结束）');
+  scanBtn.disabled = true; stopBtn.disabled = false;
+  try{
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: ['generic_access','battery_service','device_information']
+    });
+    await onFound(device);
+    device.addEventListener('gattserverdisconnected', () => {
+      setStatus('设备断开了。');
+    });
+    setStatus('扫到一个：' + (device.name || device.id) + '\n可以点下面的按钮连一下。');
+  }catch(e){
+    setStatus('扫描没成：' + (e && e.message ? e.message : e) + '\n\n可能是：没开蓝牙 / 没给权限 / 不是 https / 用了微信内置浏览器。');
+  }finally{
+    scanBtn.disabled = false; stopBtn.disabled = true;
+  }
+};
+
+stopBtn.onclick = () => {
+  try{ if (device && device.gatt.connected) device.gatt.disconnect(); }catch(e){}
+  setStatus('已停止。');
+  scanBtn.disabled = false; stopBtn.disabled = true;
+};
+</script>
+</body>
+</html>
