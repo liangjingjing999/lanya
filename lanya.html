@@ -68,7 +68,7 @@ const statusEl = $('#status'), listEl = $('#list');
 const scanBtn = $('#scan'), stopBtn = $('#stop');
 
 let device = null;
-let found = new Set();
+let found = new Map();
 
 function checkEnv(){
   const envEl = document.getElementById('env');
