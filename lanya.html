@@ -70,6 +70,57 @@ const scanBtn = $('#scan'), stopBtn = $('#stop');
 let device = null;
 let found = new Map();
 
+/* 常见玩具/串口透传的私有服务 UUID —— 逐个去挖 */
+const PROBE_UUIDS = [
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '0000fff1-0000-1000-8000-00805f9b34fb',
+  '0000fff2-0000-1000-8000-00805f9b34fb',
+  '0000fff3-0000-1000-8000-00805f9b34fb',
+  '0000fff4-0000-1000-8000-00805f9b34fb',
+  '0000fff5-0000-1000-8000-00805f9b34fb',
+  '0000fff7-0000-1000-8000-00805f9b34fb',
+  '0000fff8-0000-1000-8000-00805f9b34fb',
+  '0000fff9-0000-1000-8000-00805f9b34fb',
+  '0000fffd-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '0000ffe1-0000-1000-8000-00805f9b34fb',
+  '0000ffe5-0000-1000-8000-00805f9b34fb',
+  '0000ffe8-0000-1000-8000-00805f9b34fb',
+  '0000ffe9-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000ff01-0000-1000-8000-00805f9b34fb',
+  '0000ff02-0000-1000-8000-00805f9b34fb',
+  '0000ff03-0000-1000-8000-00805f9b34fb',
+  '0000ffa0-0000-1000-8000-00805f9b34fb',
+  '0000ffa1-0000-1000-8000-00805f9b34fb',
+  '0000ffb0-0000-1000-8000-00805f9b34fb',
+  '0000ae00-0000-1000-8000-00805f9b34fb',
+  '0000ae01-0000-1000-8000-00805f9b34fb',
+  '0000ae02-0000-1000-8000-00805f9b34fb',
+  '0000ae10-0000-1000-8000-00805f9b34fb',
+  '0000ae30-0000-1000-8000-00805f9b34fb',
+  '0000fee0-0000-1000-8000-00805f9b34fb',
+  '0000fee1-0000-1000-8000-00805f9b34fb',
+  '0000fee7-0000-1000-8000-00805f9b34fb',
+  '0000ab00-0000-1000-8000-00805f9b34fb',
+  '0000a100-0000-1000-8000-00805f9b34fb',
+  '0000aa00-0000-1000-8000-00805f9b34fb',
+  '0000aa01-0000-1000-8000-00805f9b34fb',
+  '0000f000-0000-1000-8000-00805f9b34fb',
+  '0000faa0-0000-1000-8000-00805f9b34fb',
+  '0000fe59-0000-1000-8000-00805f9b34fb',
+  '0000fe95-0000-1000-8000-00805f9b34fb',
+  '00001523-1212-efde-1523-785feabcd123',
+  '00001524-1212-efde-1523-785feabcd123',
+  '00001532-1212-efde-1523-785feabcd123',
+  '00001533-1212-efde-1523-785feabcd123',
+  '0000180f-0000-1000-8000-00805f9b34fb'
+];
+
+const OPTIONAL_SERVICES = PROBE_UUIDS.concat([
+  'generic_access', 'generic_attribute', 'device_information', 'battery_service'
+]);
+
 function checkEnv(){
   const envEl = document.getElementById('env');
   const ua = navigator.userAgent;
@@ -167,30 +218,84 @@ async function probe(id){
   const rec = found.get(id);
   if (!rec) return;
   const d = rec.dev;
+  const lines = [];
   setStatus('正在连 ' + (rec.name || d.id) + ' …');
   try {
     const server = await d.gatt.connect();
+    lines.push('已连接：' + (rec.name || d.id));
+    lines.push('');
+
+    /* 设备名 / 厂商信息 */
+    try {
+      const di = await server.getPrimaryService('device_information');
+      const chars = await di.getCharacteristics();
+      for (const c of chars) {
+        try {
+          const v = await c.readValue();
+          let str = '';
+          for (let i = 0; i < v.byteLength; i++) {
+            const ch = v.getUint8(i);
+            str += (ch >= 32 && ch < 127) ? String.fromCharCode(ch) : '.';
+          }
+          if (/[0-9a-zA-Z]/.test(str)) lines.push('[' + c.uuid.slice(4, 8) + '] ' + str);
+        } catch (e) {}
+      }
+    } catch (e) {}
+    lines.push('');
+
+    /* 公开服务 */
     const svcs = await server.getPrimaryServices();
-    const names = [];
-    for (const s of svcs){
-      names.push(s.uuid);
-      try{
+    lines.push('=== 公开服务（' + svcs.length + ' 个）===');
+    for (const s of svcs) {
+      lines.push(s.uuid.slice(4, 8) + '  ' + s.uuid);
+      try {
         const chars = await s.getCharacteristics();
-        for (const c of chars){
-          names.push('   └ ' + c.uuid + (c.properties.write || c.properties.writeWithoutResponse ? '  [可写]' : '') + (c.properties.notify ? '  [可通知]' : ''));
+        for (const c of chars) {
+          const p = [];
+          if (c.properties.read) p.push('读');
+          if (c.properties.write) p.push('写');
+          if (c.properties.writeWithoutResponse) p.push('写无响应');
+          if (c.properties.notify) p.push('通知');
+          if (c.properties.indicate) p.push('指示');
+          lines.push('   └ ' + c.uuid.slice(4, 8) + '  [' + p.join('/') + ']');
         }
-      }catch(e){ names.push('   └ 读不到特征值'); }
+      } catch (e) { lines.push('   └ 读不到特征值'); }
     }
-    rec.services = names.length ? names.join('\n') : '';
-    const txt = '设备：' + (rec.name || d.id) + '\n\n' + rec.services;
-    setStatus('连上了。\n' + txt);
+
+    /* 逐个挖私有服务 */
+    lines.push('');
+    lines.push('=== 挖私有服务 ===');
+    let hits = 0;
+    for (const u of PROBE_UUIDS) {
+      try {
+        const s = await server.getPrimaryService(u);
+        hits++;
+        lines.push('✓ 找到 ' + u.slice(4, 8));
+        try {
+          const chars = await s.getCharacteristics();
+          for (const c of chars) {
+            const p = [];
+            if (c.properties.read) p.push('读');
+            if (c.properties.write) p.push('写');
+            if (c.properties.writeWithoutResponse) p.push('写无响应');
+            if (c.properties.notify) p.push('通知');
+            lines.push('   └ ' + c.uuid.slice(4, 8) + '  [' + p.join('/') + ']');
+          }
+        } catch (e) { lines.push('   └ 读不到特征值'); }
+      } catch (e) { /* 没有这个服务，正常 */ }
+    }
+    if (!hits) lines.push('一个都没挖到。');
+
+    const txt = lines.join('\n');
+    setStatus(txt);
     addCopy(txt);
+    rec.services = txt;
     render();
-  }catch(e){
+  } catch (e) {
     const msg = (e && e.message ? e.message : e);
-    rec.services = '连接失败：' + msg;
     setStatus('连接失败。\n' + msg + '\n\n如果那个小程序正开着，先关掉它再试。');
     addCopy('设备：' + (rec.name || d.id) + '\n连接失败：' + msg);
+    rec.services = '连接失败：' + msg;
     render();
   }
 }
@@ -203,7 +308,7 @@ scanBtn.onclick = async () => {
   try{
     device = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
-      optionalServices: ['generic_access','battery_service','device_information']
+      optionalServices: OPTIONAL_SERVICES
     });
     await onFound(device);
     device.addEventListener('gattserverdisconnected', () => {
