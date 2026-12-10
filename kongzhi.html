@@ -18,67 +18,74 @@
   button:disabled{opacity:.35}
   .row{display:flex;gap:8px;margin-bottom:10px}
   .row>*{flex:1}
-  #conn{width:100%;margin-bottom:12px}
-  #state{font-size:12.5px;color:var(--sub);text-align:center;margin:-4px 0 12px}
+  #conn{width:100%;margin-bottom:8px}
+  #state{font-size:12.5px;color:var(--sub);text-align:center;margin:-2px 0 10px}
   .stop{background:#c85a4a !important}
-  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
-  .grid button{padding:15px 4px;font-size:15px;background:#fff;color:var(--ink);
+  .auto{background:linear-gradient(135deg,#ff8a3d,#ff5d3d) !important;font-size:16px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .grid button{padding:14px 4px;font-size:14px;background:#fff;color:var(--ink);
     border:1.5px solid var(--line);font-weight:700}
   .grid button.hot{background:#ffe9d6;border-color:#f2c49b}
-  .label{font-size:12px;color:var(--sub);margin:14px 0 7px;letter-spacing:.5px}
+  .label{font-size:12px;color:var(--sub);margin:13px 0 7px;letter-spacing:.5px}
   input[type=text]{width:100%;padding:12px 13px;border-radius:12px;border:1.5px solid var(--line);
     background:#fff;font-size:16px;font-family:ui-monospace,Menlo,monospace;letter-spacing:1px}
   #log{margin-top:12px;background:#2a231e;color:#e8dccb;border-radius:12px;padding:11px 12px;
-    font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.75;
-    height:210px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+    font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.7;
+    height:230px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
   #log .in{color:#8fd6a8}
   #log .out{color:#ffc98a}
   #log .err{color:#ff9b8a}
   #log .sys{color:#8d8071}
-  .foot{margin-top:20px;color:var(--sub);font-size:12px;line-height:1.9;
+  #log .ok{color:#ffe27a;font-weight:700}
+  .foot{margin-top:18px;color:var(--sub);font-size:12px;line-height:1.9;
     border-top:1px dashed var(--line);padding-top:12px}
+  .warn{background:#fdeeeb;border:1.5px solid #f3c7bf;color:#a33f2c;
+    padding:10px 12px;border-radius:12px;font-size:12.5px;margin-bottom:12px}
 </style>
 </head>
 <body>
 
-<h1>控制台</h1>
-<p class="hint">先连接，再点下面的大按钮试。哪个让玩具动了，就告诉我哪个。</p>
+<h1>控制台 v2</h1>
+<p class="hint">先连接，然后点那个橙色的「自动全试一遍」，一次点完。</p>
+
+<div class="warn">开始之前：把醉清风小程序彻底关掉（从后台划掉），不然它占着连接，谁都连不上。</div>
 
 <button id="conn">连接设备</button>
 <div id="state">未连接</div>
 
+<div class="row" style="margin-top:10px">
+  <button class="auto" id="autoAll">自动全试一遍</button>
+</div>
 <div class="row">
   <button class="stop" id="b00">停 00</button>
-  <button id="b01">01</button>
-  <button id="b02">02</button>
-  <button id="b03">03</button>
+  <button id="mode">写法：带响应</button>
 </div>
 
-<div class="label">强度（单字节）</div>
+<div class="label">单字节</div>
 <div class="grid">
+  <button data-h="01">01</button>
+  <button data-h="02">02</button>
+  <button data-h="03">03</button>
+  <button data-h="0a">0a</button>
   <button data-h="10">10</button>
   <button data-h="20">20</button>
-  <button data-h="32">32</button>
-  <button data-h="64" class="hot">64</button>
+  <button data-h="64">64</button>
   <button data-h="ff">ff</button>
-  <button data-h="7f">7f</button>
-  <button data-h="05">05</button>
-  <button data-h="0a">0a</button>
 </div>
 
-<div class="label">两字节组合（模式 + 强度）</div>
+<div class="label">两字节 / 三字节</div>
 <div class="grid">
-  <button data-h="01 64" class="hot">01 64</button>
+  <button data-h="01 64">01 64</button>
   <button data-h="01 ff">01 ff</button>
-  <button data-h="02 64">02 64</button>
   <button data-h="03 64">03 64</button>
   <button data-h="aa 55">aa 55</button>
-  <button data-h="aa 55 01">aa 55 01</button>
+  <button data-h="55 aa">55 aa</button>
+  <button data-h="aa 55 01">aa5501</button>
   <button data-h="aa 55 01 64">aa550164</button>
-  <button data-h="01 00">01 00</button>
+  <button data-h="ff 00">ff 00</button>
 </div>
 
-<div class="label">手动发（十六进制，空格可加可不加）</div>
+<div class="label">手动发（十六进制）</div>
 <input type="text" id="hexin" placeholder="比如 01 64 或 aa55">
 <div class="row" style="margin-top:9px">
   <button id="send">发送</button>
@@ -88,13 +95,13 @@
 <div id="log"></div>
 
 <div class="foot">
-  <strong>怎么用：</strong><br>
-  ① 点「连接设备」，选 XHTKJ<br>
-  ② 先点「停 00」，看有没有反应（有的设备一开始就震）<br>
-  ③ 挨个点单字节，记下哪个有反应<br>
-  ④ 有反应之后，再试两字节组合，看能不能调强度<br><br>
-  设备回话会显示绿色的「←」，你发出去的显示橙色的「→」。<br>
-  <strong>日志里要是出现绿色行，一定截图或复制给我，那说明它在回话。</strong>
+  <strong>「自动全试一遍」会做什么：</strong><br>
+  每隔 1.6 秒发一条，把几十种常见的写法依次试一遍。中间每发一条，你留意一下玩具有没有动静。<br>
+  <strong>一有反应就告诉我"第几条"</strong>——日志里每条前面都有编号。<br><br>
+  <strong>写法：带响应 / 无响应</strong><br>
+  这两个是底层发法不一样。带响应更稳，无响应更快但安卓上经常丢。<br>
+  自动试的时候用的是当前选的那个；如果全都没反应，点一下换成另一个再试一遍。<br><br>
+  绿色的「←」是设备回话。这次要是回话了，一定告诉我。
 </div>
 
 <script>
@@ -106,9 +113,12 @@ var CHW = '0000ae01-0000-1000-8000-00805f9b34fb';
 var CHN = '0000ae02-0000-1000-8000-00805f9b34fb';
 
 var dev = null, srv = null, chW = null, chN = null, connected = false;
+var useResponse = true;
+var running = false;
 
 var $ = function(s){ return document.querySelector(s); };
 var logEl = $('#log'), stateEl = $('#state'), connBtn = $('#conn');
+var autoBtn = $('#autoAll'), modeBtn = $('#mode');
 
 function log(msg, cls){
   var d = document.createElement('div');
@@ -118,10 +128,10 @@ function log(msg, cls){
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-function hexOf(dv){
+function hexOf(bytes){
   var a = [];
-  for(var i = 0; i < dv.byteLength; i++){
-    var b = dv.getUint8(i).toString(16);
+  for(var i = 0; i < bytes.length; i++){
+    var b = bytes[i].toString(16);
     a.push(b.length < 2 ? '0' + b : b);
   }
   return a.join(' ');
@@ -135,6 +145,8 @@ function parseHex(str){
   return new Uint8Array(out);
 }
 
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
 function setConnected(on){
   connected = on;
   stateEl.textContent = on ? ('已连接 ' + (dev && dev.name ? dev.name : '')) : '未连接';
@@ -142,9 +154,7 @@ function setConnected(on){
 }
 
 async function connect(){
-  if(!navigator.bluetooth){
-    log('这个浏览器没有蓝牙接口', 'err'); return;
-  }
+  if(!navigator.bluetooth){ log('这个浏览器没有蓝牙接口', 'err'); return; }
   try{
     dev = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
@@ -156,15 +166,18 @@ async function connect(){
 
     var s = await srv.getPrimaryService(SVC);
     chW = await s.getCharacteristic(CHW);
-    log('拿到写入通道 ae01', 'sys');
+    log('拿到 ae01', 'sys');
 
     try{
       chN = await s.getCharacteristic(CHN);
       await chN.startNotifications();
       chN.addEventListener('characteristicvaluechanged', function(e){
-        log('← ' + hexOf(e.target.value), 'in');
+        var dv = e.target.value;
+        var arr = [];
+        for(var i = 0; i < dv.byteLength; i++) arr.push(dv.getUint8(i));
+        log('← ' + hexOf(arr), 'in');
       });
-      log('已订阅 ae02，设备回话会显示在这', 'sys');
+      log('已订阅 ae02', 'sys');
     }catch(err){
       log('订阅通知失败：' + (err.message || err), 'err');
     }
@@ -174,10 +187,10 @@ async function connect(){
     dev.addEventListener('gattserverdisconnected', function(){
       log('设备断开了', 'err');
       setConnected(false);
+      running = false;
+      autoBtn.disabled = false;
+      autoBtn.textContent = '自动全试一遍';
     });
-
-    /* 一连上就发个 0x00，先让它安静 */
-    log('先发一个 00 探底（有的设备一通电就震）', 'sys');
 
   }catch(e){
     log('连接失败：' + (e.message || e), 'err');
@@ -185,27 +198,74 @@ async function connect(){
   }
 }
 
-async function send(bytes){
+async function send(bytes, quiet){
   if(!connected || !chW){
-    log('还没连上', 'err'); return;
+    if(!quiet) log('还没连上', 'err');
+    return false;
   }
-  if(!bytes.length){
-    log('空指令，没发', 'err'); return;
-  }
+  if(!bytes.length) return false;
   try{
-    if(chW.properties && chW.properties.writeWithoutResponse && chW.writeValueWithoutResponse){
-      await chW.writeValueWithoutResponse(bytes);
-    }else{
+    if(useResponse){
       await chW.writeValue(bytes);
+    }else{
+      if(chW.writeValueWithoutResponse){
+        await chW.writeValueWithoutResponse(bytes);
+      }else{
+        await chW.writeValue(bytes);
+      }
     }
-    log('→ ' + hexOf(new DataView(bytes.buffer)), 'out');
+    if(!quiet) log('→ ' + hexOf(bytes), 'out');
+    return true;
   }catch(e){
-    log('发送失败：' + (e.message || e), 'err');
+    if(!quiet) log('发送失败：' + (e.message || e), 'err');
+    return false;
   }
+}
+
+/* ---- 自动试的清单 ---- */
+var CANDIDATES = [
+  /* 单字节 */
+  '00','01','02','03','04','05','06','07','08','09','0a','0b','0c','0d','0e','0f',
+  '10','20','30','40','50','60','70','80','90','a0','b0','c0','d0','e0','f0','ff',
+  /* 双字节：模式+强度 */
+  '01 00','01 01','01 10','01 20','01 40','01 64','01 80','01 ff',
+  '02 40','03 40','0a 40',
+  /* aa55 族 */
+  'aa 55','55 aa','aa 55 00','aa 55 01','aa 55 02','aa 55 03',
+  'aa 55 01 00','aa 55 01 40','aa 55 01 64','aa 55 02 40',
+  '55 aa 01','55 aa 01 40',
+  /* ff 族 */
+  'ff 00','ff 01','ff 01 40','ff 55','ff aa',
+  /* 其他常见前缀 */
+  '5a 01','5a 01 40','f0 01','a5 01','cc 01',
+  'a0 01 01','a0 01 40',
+  /* Lovense 风格 */
+  '03 00 00 00 00','03 01 00 00 00'
+].filter(function(x){ return x && x.length; });
+
+async function runAll(){
+  if(!connected){ log('先连接', 'err'); return; }
+  if(running) return;
+  running = true;
+  autoBtn.disabled = true;
+  autoBtn.textContent = '正在试…（点停 00 可中断）';
+  log('===== 开始自动试，写法：' + (useResponse ? '带响应' : '无响应') + ' =====', 'ok');
+  for(var i = 0; i < CANDIDATES.length; i++){
+    if(!running || !connected) break;
+    var bytes = parseHex(CANDIDATES[i]);
+    log('[' + (i + 1) + '/' + CANDIDATES.length + '] → ' + hexOf(bytes), 'out');
+    await send(bytes, true);
+    await sleep(1600);
+  }
+  log('===== 试完了 =====', 'ok');
+  running = false;
+  autoBtn.disabled = false;
+  autoBtn.textContent = '自动全试一遍';
 }
 
 connBtn.onclick = function(){
   if(connected){
+    running = false;
     try{ if(dev && dev.gatt.connected) dev.gatt.disconnect(); }catch(e){}
     setConnected(false);
     log('已断开', 'sys');
@@ -214,16 +274,27 @@ connBtn.onclick = function(){
   connect();
 };
 
+autoBtn.onclick = runAll;
+
+modeBtn.onclick = function(){
+  useResponse = !useResponse;
+  modeBtn.textContent = '写法：' + (useResponse ? '带响应' : '无响应');
+  log('切换写法：' + (useResponse ? '带响应' : '无响应'), 'sys');
+};
+
 document.querySelectorAll('[data-h]').forEach(function(b){
-  b.onclick = function(){
-    send(parseHex(b.getAttribute('data-h')));
-  };
+  b.onclick = function(){ send(parseHex(b.getAttribute('data-h'))); };
 });
 
-$('#b00').onclick = function(){ send(parseHex('00')); };
-$('#b01').onclick = function(){ send(parseHex('01')); };
-$('#b02').onclick = function(){ send(parseHex('02')); };
-$('#b03').onclick = function(){ send(parseHex('03')); };
+$('#b00').onclick = function(){
+  if(running){
+    running = false;
+    autoBtn.disabled = false;
+    autoBtn.textContent = '自动全试一遍';
+    log('已中断', 'err');
+  }
+  send(parseHex('00'));
+};
 
 $('#send').onclick = function(){
   var v = $('#hexin').value;
@@ -231,11 +302,9 @@ $('#send').onclick = function(){
   send(parseHex(v));
 };
 
-$('#clear').onclick = function(){
-  logEl.innerHTML = '';
-};
+$('#clear').onclick = function(){ logEl.innerHTML = ''; };
 
-log('准备好了。先点「连接设备」。', 'sys');
+log('准备好了。先把小程序关掉，再点「连接设备」。', 'sys');
 
 })();
 </script>
